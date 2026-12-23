@@ -21,6 +21,22 @@ _sessions = _db["sessions"]  # New collection for session persistence
 _datasets = _db["datasets"]  # Collection for storing processed datasets
 _training_results = _db["training_results"]  # Collection for training results
 
+SESSION_DAYS = 7
+
+# MongoDB deletes a document once its expires_at has passed. A session's rows and results
+# carry the same expires_at as the session, so everything about an upload goes together.
+for _collection in (_sessions, _datasets, _training_results):
+    try:
+        _collection.create_index("expires_at", expireAfterSeconds=0)
+    except errors.PyMongoError as exc:
+        print(f"Warning: {_collection.name} will not expire on its own: {exc}")
+
+
+def _expiry_of(session_id: str) -> datetime:
+    """When this session's data must be gone."""
+    session = _sessions.find_one({"session_id": session_id}, {"expires_at": 1})
+    return (session or {}).get("expires_at") or datetime.utcnow() + timedelta(days=SESSION_DAYS)
+
 
 def _serialize_document(doc: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     if doc is None:
@@ -45,7 +61,7 @@ def save_session(
     column_count: int,
     schema: List[Dict[str, Any]],
     target_column: Optional[str] = None,
-    expiration_days: int = 7,
+    expiration_days: int = SESSION_DAYS,
 ) -> str:
     """
     Save or update a session in MongoDB with 7-day expiration.
@@ -109,12 +125,6 @@ def save_session(
         },
         upsert=True,
     )
-    
-    # Create TTL index on expires_at if it doesn't exist
-    try:
-        _sessions.create_index("expires_at", expireAfterSeconds=0)
-    except:
-        pass  # Index might already exist
     
     return session_id
 
@@ -181,6 +191,9 @@ def extend_session(session_id: str, days: int = 7) -> bool:
             }
         }
     )
+    # The rows and results must live as long as the session they belong to
+    for collection in (_datasets, _training_results):
+        collection.update_one({"session_id": session_id}, {"$set": {"expires_at": new_expires_at}})
     return result.modified_count > 0
 
 
@@ -373,6 +386,7 @@ def save_dataset(session_id: str, data: List[Dict[str, Any]]) -> bool:
         "session_id": session_id,
         "data": sanitize_numpy(data),
         "updated_at": now,
+        "expires_at": _expiry_of(session_id),
     }
     
     _datasets.update_one(
@@ -421,6 +435,7 @@ def save_training_results(
         "session_id": session_id,
         "results": sanitize_numpy(results),
         "updated_at": now,
+        "expires_at": _expiry_of(session_id),
     }
     
     _training_results.update_one(
