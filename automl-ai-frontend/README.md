@@ -1,134 +1,58 @@
-# 🚀 AutomatedML AI – Frontend
+# AutomatedML AI: frontend
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Vercel](https://img.shields.io/badge/deploying%20on-Vercel-black?logo=vercel)
-![Made with Vite](https://img.shields.io/badge/built%20with-Vite-blueviolet?logo=vite)
-![Powered by Groq](https://img.shields.io/badge/AI%20Powered%20By-Groq%20LLaMA-red?logo=openai)
+The web app for AutomatedML AI. Upload a CSV or XLSX file, fill the gaps, convert the columns, then train and compare up to eight classifiers. No code.
 
-Welcome to the **Frontend** of **AutomatedML AI** – a sleek, intelligent UI for building end-to-end machine learning pipelines. From raw data to trained models, this project gives you a smart, animated, and assistant-driven ML experience.
-
-Built using **React + Vite**, styled with **Tailwind CSS**, and powered by **Groq’s LLaMA**, this project blends performance with delightful interactivity.
+Live at **[automated-ml-ai.vercel.app](https://automated-ml-ai.vercel.app/)**
 
 <p align="center">
   <img src="./src/assets/AI-Robot.webp" alt="AutomatedML AI" width="400"/>
 </p>
 
----
+## What it does
 
-## 🌐 Live Preview
+- **Upload:** CSV and XLSX up to 100 MB (the server stops work after 30 seconds, so very large files can fail), with sample files, detected column types and a suggested target.
+- **Explore:** distributions, missing values, rows and correlation.
+- **Clean and Transform:** plan several changes, see their effect, then apply them together. Applied steps can be undone.
+- **Train and Results:** eight classifiers on one split, five measures, and right and wrong predictions for each model.
+- **Export:** the prepared table as CSV, plus a PDF report and a notebook made by the server.
+- **Assistant:** streamed answers about the open dataset.
 
-> Coming soon on **[Vercel](https://vercel.com/)** 🚀
+Missing values are always shown as missing, and filled values stay marked in every table and chart.
 
----
-
-## 🎯 Features
-
-- 🧠 **AI Assistant:** Smart, streaming Groq-powered chat assistant per ML stage (EDA, Clean, Transform, Train).
-- 📈 **Graph Builder:** Full-screen fancy plots – histograms, heatmaps, boxplots, ROC curves, SHAP, etc.
-- 🧼 **Data Cleaner:** Visual schema picker with automatic target detection and null-handling strategies.
-- 🧪 **Transformations:** Encoding, scaling, imbalance handling – tabbed UI and form constraints built-in.
-- 🤖 **Pipeline Navigator:** Animated, black-themed GSAP-driven pipeline with arrows and step highlights.
-- 🗂️ **Upload & EDA:** CSV/XLSX preview, type inference, null visualization, and AI-driven EDA summary.
-- ⚙️ **Model Trainer:** Interactive model carousel, radio-style hyperparameters, and evaluation visualizations.
-
----
-
-## 🛠️ Tech Stack
-
-| Layer          | Tech Used                            |
-|----------------|--------------------------------------|
-| Framework      | Vite + React                         |
-| Styling        | Tailwind CSS                         |
-| State Mgmt     | Zustand                              |
-| Animation      | GSAP, Headless UI                    |
-| AI Assistant   | Groq (LLaMA) via FastAPI             |
-| Streaming Chat | Axios + FastAPI StreamingResponse    |
-
----
-
-## 📂 Folder Structure
+## Run it
 
 ```bash
-automl-ai-frontend/
-│
-├── src/
-│   ├── pages/          # Upload, Clean, Transform, Train, EDA, Export
-│   ├── components/     # ChatAssistant, Navigator, Footer, Graphs
-│   ├── store/          # Zustand store for sessions, states
-│   ├── assets/         # Images, SVGs, backgrounds
-│   ├── api/            # Axios base client
-│   └── index.css       # Global Tailwind styles
-│
-├── tailwind.config.js
-├── package.json
-└── vite.config.ts
-```
-
----
-
-## 🚀 Getting Started
-
-```bash
-# Clone the repo
-git clone https://github.com/your-org/automl-ai-frontend.git
-cd automl-ai-frontend
-
-# Install dependencies
 npm install
-
-# Start the dev server
 npm run dev
 ```
 
-> ⚠️ Make sure the backend is running at `http://localhost:8000`
+The app expects the backend at `http://localhost:8000`. To use another address, set `VITE_API_BASE_URL`, for example in `.env.local`.
 
-### 🔧 Configuration
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Type check and production build |
+| `npm run lint` | ESLint |
+| `npm run preview` | Serves the production build |
 
-No `.env` required unless you're changing the backend URL. You can update it in `src/api/client.ts`.
+## How it is organised
 
----
-
-## 💡 Contribution Guide
-
-We welcome all kinds of contributions! You can:
-
-- 🎨 Improve UI/UX animations or dark/light themes
-- 💬 Enhance assistant tips and interactions
-- 📊 Add new visualizations or model explainers
-- ♿ Improve accessibility for all users
-
-### How to Contribute
-
-```bash
-# Create a new branch
-git checkout -b feature/your-feature-name
-
-# Commit and push
-git commit -m "feat(ui): improved assistant layout"
-git push origin feature/your-feature-name
+```text
+src/
+├── api/      Typed client for the backend, and readable errors
+├── data/     Table operations, CSV reading, formatting, and the catalogue of steps and models
+├── state/    Zustand stores: the open dataset, the assistant, the server's wake-up
+├── ui/       Charts, data table, tabs, dialog, icons, theme
+├── site/     Homepage and its 3D scene
+├── app/      App shell and one file per screen
+├── styles/   Colour and type tokens, then one stylesheet each for the site and the app
+└── assets/   Fonts (see assets/fonts/LICENSES.md) and images
 ```
 
-Then open a Pull Request on GitHub 🙌
+The server holds the real table. The browser keeps the uploaded file and repeats each step on it, so effects show at once, and compares its row count with the server after every change. Excel files with gaps and very large files are not repeated in the browser. They show summaries instead of rows.
 
----
+Built with React, TypeScript, Vite, Zustand and three.js. `vercel.json` sends every page address to the app, so direct links and reloads work.
 
-## 📸 Screenshots
+## License
 
-> (Coming soon once final visual UI is published)
-
----
-
-## 📄 License
-
-MIT License © 2025 [Your Name]
-
----
-
-## 🧠 Powered By
-
-- [Groq LLaMA](https://groq.com/)
-- [FastAPI](https://fastapi.tiangolo.com/)
-- [Tailwind CSS](https://tailwindcss.com/)
-- [GSAP Animations](https://greensock.com/gsap/)
-
----
+MIT

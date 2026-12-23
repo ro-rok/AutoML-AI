@@ -1,0 +1,73 @@
+/* All faces are SIL Open Font License 1.1. See ../assets/fonts/LICENSES.md. */
+@font-face {
+  font-family: 'Anybody';
+  font-weight: 500 600;
+  font-display: swap;
+  src: url(../assets/fonts/anybody-latin-600-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Anybody';
+  font-weight: 700;
+  font-display: swap;
+  src: url(../assets/fonts/anybody-latin-700-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Anybody';
+  font-weight: 800;
+  font-display: swap;
+  src: url(../assets/fonts/anybody-latin-800-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Anybody';
+  font-weight: 900;
+  font-display: swap;
+  src: url(../assets/fonts/anybody-latin-900-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Big Shoulders Display';
+  font-weight: 800;
+  font-display: swap;
+  src: url(../assets/fonts/big-shoulders-display-latin-800-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Geist Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../assets/fonts/geist-sans-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Geist Sans';
+  font-weight: 500;
+  font-display: swap;
+  src: url(../assets/fonts/geist-sans-latin-500-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Geist Sans';
+  font-weight: 600;
+  font-display: swap;
+  src: url(../assets/fonts/geist-sans-latin-600-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../assets/fonts/instrument-sans-latin-400-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  font-weight: 500;
+  font-display: swap;
+  src: url(../assets/fonts/instrument-sans-latin-500-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  font-weight: 600;
+  font-display: swap;
+  src: url(../assets/fonts/instrument-sans-latin-600-normal.woff2) format('woff2');
+}
+@font-face {
+  font-family: 'Departure Mono';
+  font-weight: 400;
+  font-display: swap;
+  src: url(../assets/fonts/departure-mono-latin-400-normal.woff2) format('woff2');
+}

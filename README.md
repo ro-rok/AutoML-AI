@@ -52,8 +52,7 @@ Embrace an end-to-end solution that turns raw data into impactful results.
 
 - **Frontend**  
   - React (Vite) + TypeScript  
-  - Tailwind CSS  
-  - Framer Motion & GSAP  
+  - three.js for the homepage scene  
   - Zustand for state management  
 - **Backend**  
   - FastAPI + Pydantic  

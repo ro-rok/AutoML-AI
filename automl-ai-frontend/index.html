@@ -1,17 +1,27 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="AutomatedML AI - No-Code Model Trainer" />
-    <meta name="keywords" content="AutomatedML, AI, Machine Learning, Automation, Data Science, Generative AI" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AutomatedML AI: prepare data and train models without code</title>
+    <meta
+      name="description"
+      content="Turn a CSV into a table a model can learn from. Fill the gaps, convert the columns, then train and compare up to eight models. No code."
+    />
     <meta name="author" content="Rohan" />
-    <link rel="stylesheet" href="./src/index.css" />
-    <link rel="icon" href="./src/assets/fav.png" type="image/x-icon" />
-    <title>AutomatedML.AI</title>
+    <link rel="icon" href="/mark.svg" type="image/svg+xml" />
+    <script>
+      // Set before anything is drawn, so the page does not flash the other theme.
+      try {
+        const saved = localStorage.getItem('automl-theme');
+        const light = saved ? saved === 'light' : matchMedia('(prefers-color-scheme: light)').matches;
+        document.documentElement.dataset.theme = light ? 'light' : 'dark';
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>AutomatedML AI needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
