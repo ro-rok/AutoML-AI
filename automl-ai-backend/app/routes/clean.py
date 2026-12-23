@@ -84,11 +84,11 @@ def apply_cleaning_operation(df: pd.DataFrame, operation: CleaningOperation) -> 
     
     elif strategy == "forward_fill":
         # Forward fill (propagate last valid observation forward)
-        df[col] = df[col].fillna(method='ffill')
+        df[col] = df[col].ffill()
     
     elif strategy == "backward_fill":
         # Backward fill (propagate next valid observation backward)
-        df[col] = df[col].fillna(method='bfill')
+        df[col] = df[col].bfill()
     
     else:
         raise ValueError(f"Unknown cleaning strategy: {strategy}")

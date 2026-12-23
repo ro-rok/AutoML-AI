@@ -1,5 +1,6 @@
 import os
 from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from typing import Optional, Dict, Any
@@ -54,7 +55,7 @@ async def export_pdf(payload: ExportRequest, background_tasks: BackgroundTasks):
             }
         
         # Generate PDF
-        path = generate_pdf(payload.session_id, session, config.dict())
+        path = await run_in_threadpool(generate_pdf, payload.session_id, session, config.dict())
         
         # Check file size (10MB limit)
         file_size = os.path.getsize(path)

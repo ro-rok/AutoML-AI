@@ -1,10 +1,110 @@
 from datetime import datetime
+import numpy as np
 import pandas as pd
 import nbformat
 from nbformat.v4 import new_notebook, new_markdown_cell, new_code_cell
 from reportlab.lib.pagesizes import inch
 from .pdf_report import PDFReport
+from .session_data import describe_cleaning, describe_transform, format_number, load_session_data
 from typing import Dict, Any
+
+
+MAX_REPORT_COLUMNS = 60
+MAX_CHARTS = 6
+
+METRIC_LABELS = {
+    "accuracy": "Accuracy",
+    "precision": "Precision",
+    "recall": "Recall",
+    "f1": "F1",
+    "roc_auc": "ROC-AUC",
+    "rmse": "RMSE",
+    "mae": "MAE",
+    "r2": "R²",
+}
+
+
+def _add_dataset_summary(report: PDFReport, data: Dict[str, Any], numeric: pd.DataFrame):
+    df = data["df"]
+    flags = df.select_dtypes(include=["bool"]).columns
+    report.add_section(
+        "Dataset summary",
+        f"Prepared table: {len(df):,} rows and {len(df.columns):,} columns\n"
+        f"Numeric columns: {len(numeric.columns):,}\n"
+        f"Yes or no columns: {len(flags):,}\n"
+        f"Text columns: {len(df.columns) - len(numeric.columns) - len(flags):,}\n"
+        f"Missing values: {int(df.isna().sum().sum()):,}",
+    )
+    shown = list(df.columns[:MAX_REPORT_COLUMNS])
+    rows = [["Column", "Type", "Missing", "Mean", "Median", "Min", "Max"]]
+    for name in shown:
+        series = df[name]
+        missing = f"{int(series.isna().sum()):,}"
+        if name in numeric.columns:
+            stats = [format_number(v) for v in (series.mean(), series.median(), series.min(), series.max())]
+            rows.append([name, "Numeric", missing, *stats])
+        else:
+            rows.append([name, "Yes or no" if name in flags else "Text", missing, "-", "-", "-", "-"])
+    report.add_table(rows, col_widths=[w * inch for w in (2.1, 0.8, 0.8, 0.9, 0.9, 0.9, 0.9)])
+    if len(df.columns) > len(shown):
+        report.add_note(f"The first {len(shown)} of {len(df.columns):,} columns are listed.")
+
+
+def _add_charts(report: PDFReport, numeric: pd.DataFrame, target: Any):
+    # Columns with only two values, such as one-hot columns, say little in a histogram
+    names = [c for c in numeric.columns if c != target and numeric[c].nunique() > 2][:MAX_CHARTS]
+    if names:
+        report.add_section("Distributions")
+        for name in names:
+            values = numeric[name].replace([np.inf, -np.inf], np.nan).dropna().astype(float)
+            counts, edges = np.histogram(values, bins=10)
+            report.add_histogram(name, counts.tolist(), [format_number(e) for e in edges[:-1]])
+
+    if target in numeric.columns and len(numeric.columns) > 1:
+        related = numeric.drop(columns=[target]).corrwith(numeric[target]).dropna()
+        related = related.loc[related.abs().sort_values(ascending=False).index].head(10)
+        if len(related):
+            report.add_section(f"Strongest correlations with {target}")
+            report.add_table(
+                [["Column", "Correlation"]] + [[c, f"{v:.2f}"] for c, v in related.items()],
+                col_widths=[4 * inch, 2 * inch],
+            )
+
+
+def _add_results(report: PDFReport, data: Dict[str, Any]):
+    results = data["results"]
+    if not results:
+        report.add_section("Model evaluation", "No models have been trained.")
+        return
+
+    metrics = list(dict.fromkeys(m for r in results for m in (r.get("metrics") or {})))
+    rows = [["Model"] + [METRIC_LABELS.get(m, m) for m in metrics]]
+    for r in results:
+        scores = r.get("metrics") or {}
+        rows.append([r.get("model_name", "")] + [
+            f"{scores[m]:.4f}" if isinstance(scores.get(m), (int, float)) else "-" for m in metrics
+        ])
+    report.add_section("Model evaluation", "Scores on the rows held out for testing.")
+    report.add_table(rows, col_widths=[2.2 * inch] + [5 * inch / max(len(metrics), 1)] * len(metrics))
+    if "roc_auc" in metrics:
+        report.add_note("ROC-AUC is worked out from yes or no predictions, so it reflects one threshold only.")
+    if any(t.get("type") == "class_balancing" for t in data["transforms"]):
+        report.add_note(
+            "Class balancing ran before the test rows were set aside, "
+            "so these scores may be better than the models would do on new data."
+        )
+
+    df, target = data["df"], data["target_column"]
+    classes = sorted(df[target].dropna().unique().tolist(), key=str) if target in df.columns else []
+    for r in results:
+        matrix = r.get("confusion_matrix")
+        if not matrix or len(matrix) > 8:
+            continue
+        labels = classes if len(classes) == len(matrix) else [f"class {i + 1}" for i in range(len(matrix))]
+        table = [[""] + [f"Predicted {c}" for c in labels]]
+        table += [[f"Actual {c}"] + [f"{n:,}" for n in row] for c, row in zip(labels, matrix)]
+        report.add_section(f"Confusion matrix: {r.get('model_name', '')}")
+        report.add_table(table)
 
 
 def generate_pdf(session_id: str, session_data: dict, config: Dict[str, Any] = None) -> str:
@@ -19,164 +119,64 @@ def generate_pdf(session_id: str, session_data: dict, config: Dict[str, Any] = N
     Returns:
         Path to generated PDF file
     """
-    try:
-        # Extract config
-        if config is None:
-            config = {}
-        include_sections = config.get("include_sections", {})
-        branding = config.get("branding", {})
-        
-        # Get data from session
-        # Handle both old format (data key) and new format (dataset key)
-        data = session_data.get("data", [])
-        if not data and "dataset" in session_data:
-            # New format: dataset contains sample_rows
-            data = session_data["dataset"].get("sample_rows", [])
-        
-        df = pd.DataFrame(data) if data else pd.DataFrame()
-        
-        # Get metadata
-        meta = session_data.get("meta", {})
-        steps = meta.get("steps", {})
-        
-        # Get dataset info from new format if available
-        dataset_info = session_data.get("dataset", {})
-        file_name = dataset_info.get("file_name", meta.get('filename', 'unknown'))
-        target_column = dataset_info.get("target_column", meta.get('target_column', ''))
-        row_count = dataset_info.get("row_count", df.shape[0] if not df.empty else 0)
-        column_count = dataset_info.get("column_count", df.shape[1] if not df.empty else 0)
+    config = config or {}
+    sections = config.get("include_sections") or {}
+    branding = config.get("branding") or {}
+    data = load_session_data(session_id, session_data)
+    df, target = data["df"], data["target_column"]
+    numeric = df.select_dtypes(include=["number"])
 
-        out_path = f"{session_id}_report.pdf"
-        
-        # Use branding if provided
-        title = branding.get("title", "AutoML-AI Report")
-        report = PDFReport(out_path, title=title)
+    out_path = f"{session_id}_report.pdf"
+    report = PDFReport(out_path, title=branding.get("title") or "AutomatedML AI report")
 
-        # Session Info (always included)
-        info = (
-            f"Session ID: {session_id}\n"
-            f"Filename: {file_name}\n"
-            f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n"
-            f"Target Column: {target_column}\n"
-            f"Data Shape: {row_count} rows × {column_count} columns"
-        )
-        report.add_section("Session Information", info)
+    info = [f"File: {data['filename']}", f"Target column: {target or 'not chosen'}"]
+    if data["uploaded_rows"] is not None:
+        info.append(f"Uploaded: {data['uploaded_rows']:,} rows and {data['uploaded_columns']:,} columns")
+    info += [f"Generated: {datetime.utcnow():%Y-%m-%d %H:%M} UTC", f"Session: {session_id}"]
+    report.add_section("Session", "\n".join(info))
 
-        # Dataset Summary
-        if include_sections.get("datasetSummary", True) and not df.empty:
-            report.add_section("Dataset Summary")
-            summary_text = f"Total Rows: {row_count}\nTotal Columns: {column_count}\n"
-            if "schema" in dataset_info:
-                schema = dataset_info["schema"]
-                numerical_cols = [col["name"] for col in schema if col.get("inferred_type") == "numerical"]
-                categorical_cols = [col["name"] for col in schema if col.get("inferred_type") == "categorical"]
-                summary_text += f"Numerical Columns: {len(numerical_cols)}\nCategorical Columns: {len(categorical_cols)}"
-            report.add_section("", summary_text)
+    has_rows = not df.empty
+    if not has_rows and (sections.get("datasetSummary", True) or sections.get("edaCharts", True)):
+        report.add_note("The rows of this table are no longer on the server, so it is not summarised here.")
+    if has_rows and sections.get("datasetSummary", True):
+        _add_dataset_summary(report, data, numeric)
+    if has_rows and sections.get("edaCharts", True):
+        _add_charts(report, numeric, target)
 
-        # EDA Charts
-        if include_sections.get("edaCharts", True) and not df.empty:
-            num = df.select_dtypes(include=["number"])
-            if not num.empty:
-                corr = num.corr().round(2)
-                skew = num.skew().round(2)
+    unknown = "Not known, because the server has restarted since the file was uploaded." if not data["steps_known"] else None
+    if sections.get("cleaningSummary", True):
+        report.add_section("Cleaning", unknown or (None if data["cleaning"] else "No cleaning was applied."))
+        if data["cleaning"]:
+            report.add_table(
+                [["Column", "What was done"]]
+                + [[op.get("column", ""), describe_cleaning(op)] for op in data["cleaning"]],
+                col_widths=[3 * inch, 4 * inch],
+            )
+    if sections.get("transformSummary", True):
+        report.add_section("Transforms", unknown or (None if data["transforms"] else "No transforms were applied."))
+        if data["transforms"]:
+            report.add_table(
+                [["Transform", "Columns"]]
+                + [[describe_transform(op), ", ".join(op.get("columns") or []) or f"{target} (target)"] for op in data["transforms"]],
+                col_widths=[3 * inch, 4 * inch],
+            )
+    if sections.get("modelEvaluation", True):
+        _add_results(report, data)
 
-                # Correlation table (first 3 cols)
-                corr_cols = corr.columns[:3]
-                corr_data = [[""] + list(corr_cols)]
-                for c in corr_cols:
-                    corr_data.append([c] + [f"{corr.loc[c, c2]:.2f}" for c2 in corr_cols])
-                report.add_section("Correlation (first 3 numeric columns)")
-                report.add_table(corr_data)
+    # Only shown when a model recorded it
+    if sections.get("featureImportance", True):
+        for r in data["results"]:
+            importance = (r.get("feature_importance") or [])[:10]
+            if importance:
+                report.add_section(f"Feature importance: {r.get('model_name', '')}")
+                report.add_table(
+                    [["Feature", "Importance"]]
+                    + [[i.get("feature", ""), f"{i.get('importance', 0):.4f}"] for i in importance],
+                    col_widths=[4 * inch, 2 * inch],
+                )
 
-                # Skewness table (first 5)
-                skew_items = list(skew.iloc[:5].items())
-                skew_data = [["Column", "Skewness"]] + [[c, f"{v:.2f}"] for c, v in skew_items]
-                report.add_section("Skewness (first 5 numeric columns)")
-                report.add_table(skew_data, col_widths=[2.5 * inch, 2.5 * inch])
-
-        # Cleaning Summary
-        if include_sections.get("cleaningSummary", True):
-            clean_steps = steps.get("clean", {})
-            if clean_steps:
-                report.add_section("Data Cleaning Steps")
-                if isinstance(clean_steps, dict):
-                    for col, strategy in clean_steps.items():
-                        report.add_section(f"Column: {col}", f"Strategy: {strategy}")
-                elif isinstance(clean_steps, list):
-                    for i, step in enumerate(clean_steps, start=1):
-                        report.add_section(f"Cleaning Step {i}", str(step))
-
-        # Transformation Summary
-        if include_sections.get("transformSummary", True):
-            transform_steps = steps.get("transform", [])
-            if transform_steps:
-                report.add_section("Transformation Steps")
-                for i, t in enumerate(transform_steps, start=1):
-                    sub = []
-                    dropped = t.get("dropped_columns", [])
-                    if dropped:
-                        sub.append(f"Dropped: {', '.join(dropped)}")
-                    for method, cols in t.get("encoding", {}).items():
-                        if cols:
-                            sub.append(f"Encoding ({method}): {', '.join(cols)}")
-                    for method, cols in t.get("scaling", {}).items():
-                        if cols:
-                            sub.append(f"Scaling ({method}): {', '.join(cols)}")
-                    for method, cols in t.get("skew_fix", {}).items():
-                        if cols:
-                            sub.append(f"Skew-fix ({method}): {', '.join(cols)}")
-                    for method, cols in t.get("balancing", {}).items():
-                        if method != "none":
-                            sub.append(f"Balancing: {method}")
-                    report.add_section(f"Step {i}", "\n".join(sub))
-
-        # Model Evaluation
-        if include_sections.get("modelEvaluation", True):
-            train_steps = steps.get("train", [])
-            if train_steps:
-                report.add_section("Model Training & Evaluation")
-                for i, tr in enumerate(train_steps, start=1):
-                    model = tr.get("model")
-                    params = tr.get("params", tr.get("params_used", {}))
-                    report.add_section(f"Run {i}: {model}", f"Parameters: {params}")
-
-                    # Confusion matrix
-                    cm = tr.get("confusion_matrix")
-                    if cm:
-                        cm_table = [
-                            ["", "Pred 0", "Pred 1"],
-                            ["Actual 0", cm[0][0], cm[0][1]],
-                            ["Actual 1", cm[1][0], cm[1][1]],
-                        ]
-                        report.add_table(cm_table)
-
-                    # Metrics
-                    metrics = tr.get("metrics", tr.get("evaluation", {}))
-                    metrics_data = [["Metric", "Value"]] + [[k, v] for k, v in metrics.items()]
-                    report.add_table(metrics_data, col_widths=[2.5 * inch, 2.5 * inch])
-
-        # Feature Importance
-        if include_sections.get("featureImportance", True):
-            train_steps = steps.get("train", [])
-            if train_steps:
-                for tr in train_steps:
-                    feature_importance = tr.get("feature_importance", [])
-                    if feature_importance:
-                        report.add_section("Feature Importance")
-                        fi_data = [["Feature", "Importance"]]
-                        for item in feature_importance[:10]:  # Top 10
-                            fi_data.append([item.get("feature", ""), f"{item.get('importance', 0):.4f}"])
-                        report.add_table(fi_data, col_widths=[3 * inch, 2 * inch])
-                        break  # Only show for first model with feature importance
-
-
-        # build and return path
-        report.build()
-        return out_path
-    
-    except Exception as e:
-        print(f"Error generating PDF: {e}")
-        raise e
+    report.build()
+    return out_path
 
 
 def generate_ipynb(session_id: str, session_data: dict, config: Dict[str, Any] = None) -> str:

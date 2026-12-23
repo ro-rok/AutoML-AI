@@ -1,12 +1,13 @@
 from fastapi import APIRouter, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from typing import Optional
 from ..utils.groq_assistant import build_prompt, stream_groq_response
 from app.utils.mongodb_client import get_session
+from app.utils.session_data import load_session_data
 from app.utils.logger import log
 import os
-import pandas as pd
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -46,32 +47,13 @@ async def suggest(req: AssistantRequest):
         )
 
     try:
-        # Get data from session
-        data = session.get("data", [])
-        if not data and "dataset" in session:
-            data = session["dataset"].get("sample_rows", [])
-        
-        df = pd.DataFrame(data) if data else pd.DataFrame()
-        
-        # Get metadata
-        meta = session.get("meta", {})
-        steps = meta.get("steps", {})
-        
-        # Get dataset info
-        dataset_info = session.get("dataset", {})
-        target_column = dataset_info.get("target_column", meta.get('target_column', ''))
-        
-        # Get current step from context
-        current_step = req.context.get("currentStep", "upload") if req.context else "upload"
-        
-        # Build prompt
-        messages = build_prompt(
-            current_step,
-            df,
-            steps,
-            target_column,
-            req.prompt,
-        )
+        current_step = (req.context or {}).get("currentStep", "upload")
+
+        # Reading and summarising a large table takes time, so it runs off the event loop
+        def prepare():
+            return build_prompt(current_step, load_session_data(req.session_id, session), req.prompt)
+
+        messages = await run_in_threadpool(prepare)
         
         # Stream response
         async def generate():
@@ -81,7 +63,7 @@ async def suggest(req: AssistantRequest):
                 yield "data: [DONE]\n\n"
             except Exception as e:
                 log.error(f"Error streaming response: {str(e)}")
-                yield f"data: Error: {str(e)}\n\n"
+                yield "data: Error: The assistant could not answer.\n\n"
         
         return StreamingResponse(
             generate(),
@@ -96,5 +78,5 @@ async def suggest(req: AssistantRequest):
         log.error(f"Error in suggest: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail=f"Assistant error: {str(e)}"
+            detail="The assistant could not read this session."
         )

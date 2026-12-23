@@ -63,6 +63,8 @@ Create a `.env` file:
 
 ```env
 GROQ_API_KEY=your_groq_key_here
+# Optional. The default is openai/gpt-oss-20b
+GROQ_MODEL=openai/gpt-oss-20b
 MONGODB_URI=mongodb+srv://<user>:<password>@cluster.mongodb.net
 MONGODB_DB=automl_ai
 MONGODB_COLLECTION=ml_jobs
